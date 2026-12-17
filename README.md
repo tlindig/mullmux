@@ -108,6 +108,7 @@ python3 mullmux.py list               # print the model registry
 python3 mullmux.py sync               # write VS Code model list, check OpenCode
 python3 mullmux.py sync --check       # check without writing
 python3 mullmux.py status             # what each backend currently holds
+python3 mullmux.py --version          # print the version
 ```
 
 `serve` also accepts `--port` and `--router-port`.
@@ -229,6 +230,7 @@ python3 -m unittest discover -s tests -v
 | `install.sh` | render the unit and (re)start the service |
 | `models.ini.example` | preset template, not the live file |
 | `tests/` | unit tests for registry parsing and client sync |
+| `CHANGELOG.md` | release history ([Keep a Changelog](https://keepachangelog.com/)) |
 
 ## License
 

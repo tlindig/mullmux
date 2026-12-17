@@ -165,5 +165,17 @@ class SyncModelsTest(unittest.TestCase):
             self.assertIn("OpenCode: aktuell (2 Modelle)", out.getvalue())
 
 
+class VersionTest(unittest.TestCase):
+    def test_version_flag(self):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            with self.assertRaises(SystemExit) as context:
+                mullmux.main(["--version"])
+        self.assertEqual(context.exception.code, 0)
+        self.assertEqual(
+            out.getvalue().strip(), "mullmux %s" % mullmux.__version__
+        )
+
+
 if __name__ == "__main__":
     unittest.main()

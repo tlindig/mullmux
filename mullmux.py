@@ -52,6 +52,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
+__version__ = "0.1.0"
+
 HOME = Path.home()
 PRESET_FILE = HOME / ".config" / "llama.cpp" / "models.ini"
 VSCODE_JSON = HOME / ".config" / "Code" / "User" / "chatLanguageModels.json"
@@ -760,7 +762,7 @@ def error_body(code, message):
 
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
-    server_version = "mullmux/1"
+    server_version = "mullmux/%s" % __version__
 
     def log_message(self, fmt, *args):
         log("http %s %s" % (self.address_string(), fmt % args))
@@ -791,6 +793,7 @@ class Handler(BaseHTTPRequestHandler):
                     200,
                     {
                         "service": "mullmux",
+                        "version": __version__,
                         "models": len(models),
                         "router_port": ROUTER_PORT,
                     },
@@ -941,7 +944,11 @@ def loaded_router_models():
 def status_payload():
     state = strata_state() or {}
     return {
-        "mullmux": {"port": MULLMUX_PORT, "router_port": ROUTER_PORT},
+        "mullmux": {
+            "version": __version__,
+            "port": MULLMUX_PORT,
+            "router_port": ROUTER_PORT,
+        },
         "router": {
             "running": router_up(),
             "loaded": loaded_router_models(),
@@ -1171,6 +1178,9 @@ def main(argv=None):
     global MULLMUX_PORT, ROUTER_PORT
 
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument(
+        "--version", action="version", version="mullmux %s" % __version__
+    )
     subparsers = parser.add_subparsers(dest="command")
     serve_parser = subparsers.add_parser("serve", help="run the HTTP server")
     serve_parser.add_argument("--port", type=int, default=MULLMUX_PORT)
