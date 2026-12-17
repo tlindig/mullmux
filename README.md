@@ -73,9 +73,12 @@ Clients like **VS Code**, **OpenCode** or scripts only ever talk to
 ./install.sh
 ```
 
-`install.sh` renders `mullmux.service` with the absolute path of this
-checkout, writes it to `~/.config/systemd/user/`, runs `daemon-reload`, and
-enables and starts the service. Re-run it after moving the checkout.
+`install.sh` makes `mullmux.py` executable, symlinks it to
+`~/.local/bin/mullmux` (when that path is not already a regular file), renders
+`mullmux.service` with the absolute path of this checkout, writes it to
+`~/.config/systemd/user/`, runs `daemon-reload`, and enables and starts the
+service. Re-run it after moving the checkout. Make sure `~/.local/bin` is in
+your `PATH` to use the `mullmux` command.
 
 The unit starts with the user session (`Linger=no` means it does not start at
 boot). Check it with:
@@ -103,15 +106,16 @@ Optional environment variables. The systemd unit reads
 ## Commands
 
 ```bash
-python3 mullmux.py serve              # run mullmux (default), ports 8080/8081
-python3 mullmux.py list               # print the model registry
-python3 mullmux.py sync               # write VS Code model list, check OpenCode
-python3 mullmux.py sync --check       # check without writing
-python3 mullmux.py status             # what each backend currently holds
-python3 mullmux.py --version          # print the version
+mullmux serve              # run mullmux (default), ports 8080/8081
+mullmux list               # print the model registry
+mullmux sync               # write VS Code model list, check OpenCode
+mullmux sync --check       # check without writing
+mullmux status             # what each backend currently holds
+mullmux --version          # print the version
 ```
 
-`serve` also accepts `--port` and `--router-port`.
+`python3 mullmux.py <command>` works the same way. `serve` also accepts
+`--port` and `--router-port`.
 
 ## Model sources
 
