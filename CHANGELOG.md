@@ -16,6 +16,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Tests split by domain under `tests/` with a shared `tests/support.py`
   loader.
+- CI uses `actions/checkout@v7` and `actions/setup-python@v7`, which run on
+  Node.js 24 and remove the Node.js 20 deprecation warnings.
 
 ### Fixed
 
