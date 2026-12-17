@@ -1,0 +1,18 @@
+# Router presets for llama.cpp `serve --models-preset`.
+# Copy to ~/.config/llama.cpp/models.ini and replace the paths.
+# The section name is the model ID that clients use.
+version = 1
+
+# Defaults for every preset.
+[*]
+ngl = 99
+fa = on
+np = 1
+fit = off
+stop-timeout = 30
+
+# [example-model]
+# model = /absolute/path/to/model.gguf
+# c = 32768
+# ctk = q8_0
+# ctv = q8_0

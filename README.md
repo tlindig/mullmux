@@ -1,0 +1,198 @@
+# mullmux
+
+Local multi-LLM muxer: one OpenAI-compatible endpoint in front of llama.cpp,
+Ollama and Strata.
+
+Clients (OpenCode, VS Code, scripts) talk to `127.0.0.1:8080`. mullmux owns
+the llama.cpp router on `127.0.0.1:8081` and unloads Ollama models on demand,
+because llama.cpp has no unload endpoint. Strata on `127.0.0.1:8090` keeps its
+server running; mullmux loads and unloads the model through Strata's own
+`/load` and `/unload` endpoints. Exactly one backend holds the GPU and the RAM
+at a time.
+
+```text
+client -> 127.0.0.1:8080 (mullmux, systemd user unit)
+            |- llama.cpp router 127.0.0.1:8081 (child of mullmux)
+            |- Ollama 127.0.0.1:11434 (separate service)
+            `- Strata 127.0.0.1:8090 (server kept, model load/unload)
+```
+
+## Requirements
+
+- Python 3.8+ — standard library only, no packages.
+- The llama.cpp `llama` binary at `~/.local/bin/llama` with
+  `serve --models-preset` support. Tested with build b13083.
+- A router preset file at `~/.config/llama.cpp/models.ini`. The section name is
+  the model ID. See [`models.ini.example`](models.ini.example).
+- Ollama is optional. Without it only the llama.cpp presets are listed.
+- Strata is optional. The `strata` binary at `~/.local/bin/strata` with a model
+  pack below the data directory; mullmux starts it with `launch --no-tui` and
+  uses `/load` and `/unload`. The launch arguments are configurable through
+  environment variables, see [Configuration](#configuration).
+
+## Install
+
+```bash
+./install.sh
+```
+
+`install.sh` renders `mullmux.service` with the absolute path of this
+checkout, writes it to `~/.config/systemd/user/`, runs `daemon-reload`, and
+enables and starts the service. Re-run it after moving the checkout.
+
+The unit starts with the user session (`Linger=no` means it does not start at
+boot). Check it with:
+
+```bash
+systemctl --user status mullmux
+```
+
+## Configuration
+
+Optional environment variables. The systemd unit reads
+`~/.config/mullmux/env` when the file exists (`KEY=value` per line).
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `MULLMUX_LLAMA_BIN` | `~/.local/bin/llama` | llama.cpp binary |
+| `MULLMUX_STRATA_BIN` | `~/.local/bin/strata` | Strata binary |
+| `MULLMUX_STRATA_DATA_DIR` | `~/models-strata` | Strata data directory |
+| `MULLMUX_STRATA_FAMILY` | `qwen4-35b-a3b` | Strata model family |
+| `MULLMUX_STRATA_MODEL` | `UD-Q4_K_XL` | Strata model variant |
+| `MULLMUX_STRATA_CONTEXT` | `96k` | Strata context size |
+| `MULLMUX_STRATA_VISION` | `on` | Strata vision (`on`/`off`) |
+| `MULLMUX_STRATA_MTP` | `on` | Strata MTP (`on`/`off`) |
+
+## Commands
+
+```bash
+python3 mullmux.py serve              # run mullmux (default), ports 8080/8081
+python3 mullmux.py list               # print the model registry
+python3 mullmux.py sync               # write VS Code model list, check OpenCode
+python3 mullmux.py sync --check       # check without writing
+python3 mullmux.py status             # what each backend currently holds
+```
+
+`serve` also accepts `--port` and `--router-port`.
+
+## Model sources
+
+The registry is derived at runtime from three sources, never from a separate
+list:
+
+- `~/.config/llama.cpp/models.ini` — presets, loaded when the router starts.
+- The Ollama daemon's model list at `127.0.0.1:11434`.
+- The newest Strata launch profile in `~/.local/state/strata/launch/` for port
+  8090 (id, context, vision), or the running server's `/health` when no profile
+  matches. The model stays listed while the server is stopped.
+
+`sync` writes `~/.config/Code/User/chatLanguageModels.json` (with a backup) and
+checks `~/.config/opencode/opencode.jsonc`. On a mismatch it prints the missing
+`models` block for OpenCode. Both clients show the models under provider
+`mullmux`; each model name ends with the backend in parentheses: `(llama.cpp)`,
+`(Ollama)` or `(Strata)`. Run `sync` after every preset change and every
+`ollama pull`.
+
+## Switching
+
+- A request for a llama.cpp preset unloads Strata and all Ollama models
+  (`keep_alive: 0`) and starts the router if it is not running.
+- A request for an Ollama model unloads Strata and stops the router and its
+  model process.
+- A request for a Strata model stops the router, unloads all Ollama models,
+  starts the Strata server with `launch --no-tui` if needed, and calls
+  `POST /load`. The request waits until the model is loaded.
+- Before any other backend starts, `POST /unload?wait=1` is called. Strata
+  holds the whole model in RAM, so mullmux waits until `/health` reports
+  `loaded: false` and VRAM is back under 2 GiB.
+- A lock serialises switches; requests on the old backend are drained first.
+- The router runs with `--models-max 1`: one preset in memory, switching
+  presets reloads the model.
+
+## Strata
+
+mullmux controls Strata through HTTP, not by killing the server:
+
+```bash
+curl -s -X POST -H 'Content-Type: application/json' -d '{}' \
+  'http://127.0.0.1:8090/unload?wait=1'   # give RAM and VRAM back
+curl -s -X POST -H 'Content-Type: application/json' -d '{}' \
+  'http://127.0.0.1:8090/load'            # blocks until the model is loaded
+```
+
+Both endpoints require a JSON body and accept local clients only
+(`--access local`). `?wait=<seconds>` bounds the wait for a running turn
+(default 300 s). `/unload` returns after the engine exited; the kernel then
+releases the RAM, which can take a few more seconds.
+
+The instance mullmux starts:
+
+```bash
+strata launch --family qwen4-35b-a3b --model UD-Q4_K_XL \
+  --data-dir /path/to/models-strata \
+  --context 96k --vision on --mtp on --tune skip --access local \
+  --port 8090 --no-tui
+```
+
+It reports 98 304 tokens of context. mullmux advertises
+`maxInputTokens = 98304 - 8192 = 90112` and `maxOutputTokens = 8192`.
+Override the arguments with the `MULLMUX_STRATA_*` variables when your
+installation differs.
+
+Monitoring without the `launch` TUI:
+
+```bash
+strata status                                       # instance and GPU state
+strata monitor --url http://127.0.0.1:8090          # live view, read-only
+strata monitor --url http://127.0.0.1:8090 --once --json   # one snapshot
+strata launch --status --output json                # ports, profiles, state
+```
+
+`strata tune auto <model>` measures single-knob changes and saves the result as
+a preset that is applied at every start. Run `strata tune auto --plan <model>`
+first: it starts nothing and prints the knobs and the expected duration
+(`quick` about 20 minutes). For this model the quick plan tries only a larger KV
+residency in VRAM; the loaded model left 33 MiB of VRAM free, so that knob has
+no room next to the expert cache.
+
+## Logs and troubleshooting
+
+```bash
+journalctl --user -u mullmux -f
+```
+
+- **Service exits immediately after a move or rename:** the installed unit
+  still points at the old path. Re-run `./install.sh`.
+- **Preset changes have no effect:** the router reads `models.ini` only at
+  start. Restart mullmux: `systemctl --user restart mullmux`.
+- **`llama update --help`** triggers an update immediately. Never use it to
+  read help.
+- **Port already in use:** check `ss -ltnp | grep -E '8080|8081|8090'`. Do not
+  run a second router on 8081 while mullmux owns it.
+- **Strata reports no GPU (`hipGetDeviceCount() = 0`):** the user must be in the
+  `render` group and `/dev/kfd` must be readable. llama.cpp does not show this
+  because it uses Vulkan.
+- **Strata does not unload:** check `curl -s http://127.0.0.1:8090/health` and
+  the engine log at `~/.local/state/strata/launch/<profile>.engine.log`.
+- **Do not kill processes with `pkill -f`:** the pattern matches the calling
+  command line. Use a PID file and `kill $(cat <file>)`.
+
+## Tests
+
+```bash
+python3 -m unittest discover -s tests -v
+```
+
+## Files
+
+| File | Purpose |
+|---|---|
+| `mullmux.py` | the muxer |
+| `mullmux.service` | systemd unit template, `__PROJECT_DIR__` is replaced by `install.sh` |
+| `install.sh` | render the unit and (re)start the service |
+| `models.ini.example` | preset template, not the live file |
+| `tests/` | unit tests for registry parsing and client sync |
+
+## License
+
+Apache License 2.0, see [LICENSE](LICENSE).

@@ -1,0 +1,15 @@
+[Unit]
+Description=mullmux: local multi-LLM muxer (one OpenAI-compatible endpoint for llama.cpp, Ollama and Strata)
+Documentation=file://__PROJECT_DIR__/README.md
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 __PROJECT_DIR__/mullmux.py serve
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=120
+Environment=PYTHONUNBUFFERED=1
+EnvironmentFile=-%h/.config/mullmux/env
+
+[Install]
+WantedBy=default.target
