@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Test workflow pinned to `ubuntu-24.04`; `ubuntu-latest` now resolves to
+  Ubuntu 26.04, where Python 3.8 is not available.
+
 ## [0.2.0] - 2026-12-17
 
 ### Added
