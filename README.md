@@ -1,20 +1,57 @@
 # mullmux
 
-Local multi-LLM muxer: one OpenAI-compatible endpoint in front of llama.cpp,
-Ollama and Strata.
+**Local multi-LLM muxer: single OpenAI-compatible entry point in front of
+`llama.cpp`, Ollama and Strata.**
 
-Clients (OpenCode, VS Code, scripts) talk to `127.0.0.1:8080`. mullmux owns
-the llama.cpp router on `127.0.0.1:8081` and unloads Ollama models on demand,
-because llama.cpp has no unload endpoint. Strata on `127.0.0.1:8090` keeps its
-server running; mullmux loads and unloads the model through Strata's own
-`/load` and `/unload` endpoints. Exactly one backend holds the GPU and the RAM
-at a time.
+`mullmux` (Multi-LLM Multiplexer) is a Python tool with no third-party
+packages (standard library only) that unifies multiple local inference backends
+behind one local API (`127.0.0.1:8080`). It ensures that exactly one backend
+holds your GPU VRAM and system RAM at a time by loading and unloading models on
+demand.
+
+## Why mullmux?
+
+Running multiple local LLM engines side by side usually leads to out-of-memory
+crashes or manual service juggling:
+
+- **`llama.cpp`** has no native unload endpoint — mullmux owns and manages the
+  `llama.cpp` router process directly (`127.0.0.1:8081`).
+- **Ollama** keeps models resident in memory — mullmux unloads active Ollama
+  models on demand (`keep_alive: 0`) before switching.
+- **Strata** (`127.0.0.1:8090`) stays running while mullmux handles the model
+  lifecycle through Strata's own `/load` and `/unload` endpoints.
+- Client requests wait while the backend switch runs; a lock serialises
+  switches, so requests on the old backend are drained first.
+
+Clients like **VS Code**, **OpenCode** or scripts only ever talk to
+`127.0.0.1:8080` and can select models from any backend in one model list.
+
+## Features
+
+- **Unified OpenAI-compatible API:** one local endpoint on `127.0.0.1:8080`.
+- **Serialized backend switch:** exactly one backend holds GPU VRAM and RAM at
+  a time; models are loaded and unloaded on demand.
+- **IDE and tool sync:** writes the VS Code model list and validates the
+  OpenCode model list (`mullmux.py sync`).
+- **Standard library only:** no `pip install` or virtual environment; the
+  external backends (`llama`, Ollama, optionally `strata`) are still required.
+
+## Architecture
 
 ```text
-client -> 127.0.0.1:8080 (mullmux, systemd user unit)
-            |- llama.cpp router 127.0.0.1:8081 (child of mullmux)
-            |- Ollama 127.0.0.1:11434 (separate service)
-            `- Strata 127.0.0.1:8090 (server kept, model load/unload)
+  Clients (VS Code, OpenCode, scripts)
+                 |
+                 v
+      +---------------------+
+      |   mullmux (:8080)   |
+      +----------+----------+
+                 |
+     +-----------+-----------+
+     v           v           v
+ llama.cpp     Ollama      Strata
+  (:8081)    (:11434)     (:8090)
+  router     on-demand    server kept,
+  (child)    unload      /load + /unload
 ```
 
 ## Requirements
