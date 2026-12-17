@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """mullmux - local multi-LLM muxer: one OpenAI-compatible endpoint for llama.cpp, Ollama and Strata.
 
-Clients (OpenCode, VS Code) talk to 127.0.0.1:8080. The broker owns the
+Clients (OpenCode, VS Code) talk to 127.0.0.1:8080. mullmux owns the
 llama.cpp router (127.0.0.1:8081) and unloads Ollama models on demand,
 because llama.cpp has no unload endpoint. Strata (127.0.0.1:8090) keeps its
 server running and is loaded and unloaded through its own /load and /unload
 endpoints. Exactly one backend holds the GPU and the RAM at a time.
 
 Subcommands:
-  serve   run the HTTP broker (default)
+  serve   run the HTTP server (default)
   list    print the model registry (llama.cpp presets + Ollama + Strata)
   sync    write the VS Code model list, check the OpenCode model list
   status  print what each backend currently holds
@@ -62,10 +62,10 @@ OLLAMA = "http://127.0.0.1:11434"
 OLLAMA_PORT = 11434
 STRATA_PORT = 8090
 STRATA_URL = "http://127.0.0.1:%d" % STRATA_PORT
-BROKER_HOST = "127.0.0.1"
-BROKER_PORT = 8080
+MULLMUX_HOST = "127.0.0.1"
+MULLMUX_PORT = 8080
 ROUTER_PORT = 8081
-CHAT_URL = "http://127.0.0.1:%d/v1/chat/completions" % BROKER_PORT
+CHAT_URL = "http://127.0.0.1:%d/v1/chat/completions" % MULLMUX_PORT
 
 MAX_OUTPUT_TOKENS = 8192
 REGISTRY_TTL = 120.0
@@ -738,7 +738,7 @@ def error_body(code, message):
     return {
         "error": {
             "message": message,
-            "type": "broker_error",
+            "type": "mullmux_error",
             "code": code,
         }
     }
@@ -776,7 +776,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(
                     200,
                     {
-                        "broker": "mullmux",
+                        "service": "mullmux",
                         "models": len(models),
                         "router_port": ROUTER_PORT,
                     },
@@ -796,7 +796,7 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/admin/status":
                 return self.send_json(200, status_payload())
             return self.send_error_json(404, "not found")
-        except Exception as error:  # keep the broker alive on unexpected input
+        except Exception as error:  # keep mullmux alive on unexpected input
             log("GET %s failed: %r" % (path, error))
             return self.send_error_json(500, str(error))
 
@@ -927,7 +927,7 @@ def loaded_router_models():
 def status_payload():
     state = strata_state() or {}
     return {
-        "broker": {"port": BROKER_PORT, "router_port": ROUTER_PORT},
+        "mullmux": {"port": MULLMUX_PORT, "router_port": ROUTER_PORT},
         "router": {
             "running": router_up(),
             "loaded": loaded_router_models(),
@@ -1121,15 +1121,15 @@ def sync_models(check_only):
 
 
 def serve():
-    global BROKER_PORT, ROUTER_PORT
+    global MULLMUX_PORT, ROUTER_PORT
 
     REGISTRY.refresh(force=True)
     try:
-        server = Server((BROKER_HOST, BROKER_PORT), Handler)
+        server = Server((MULLMUX_HOST, MULLMUX_PORT), Handler)
     except OSError as error:
         log(
             "cannot bind %s:%d (%s) - is another server still running?"
-            % (BROKER_HOST, BROKER_PORT, error)
+            % (MULLMUX_HOST, MULLMUX_PORT, error)
         )
         return 1
 
@@ -1141,25 +1141,25 @@ def serve():
     signal.signal(signal.SIGINT, shutdown)
 
     log(
-        "broker listening on %s:%d, router port %d, %d models"
-        % (BROKER_HOST, BROKER_PORT, ROUTER_PORT, len(REGISTRY.refresh()))
+        "mullmux listening on %s:%d, router port %d, %d models"
+        % (MULLMUX_HOST, MULLMUX_PORT, ROUTER_PORT, len(REGISTRY.refresh()))
     )
     try:
         server.serve_forever(poll_interval=0.5)
     finally:
         server.server_close()
         ROUTER.stop()
-        log("broker stopped")
+        log("mullmux stopped")
     return 0
 
 
 def main(argv=None):
-    global BROKER_PORT, ROUTER_PORT
+    global MULLMUX_PORT, ROUTER_PORT
 
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     subparsers = parser.add_subparsers(dest="command")
-    serve_parser = subparsers.add_parser("serve", help="run the HTTP broker")
-    serve_parser.add_argument("--port", type=int, default=BROKER_PORT)
+    serve_parser = subparsers.add_parser("serve", help="run the HTTP server")
+    serve_parser.add_argument("--port", type=int, default=MULLMUX_PORT)
     serve_parser.add_argument("--router-port", type=int, default=ROUTER_PORT)
     subparsers.add_parser("list", help="print the model registry")
     sync_parser = subparsers.add_parser("sync", help="write VS Code models, check OpenCode")
@@ -1170,7 +1170,7 @@ def main(argv=None):
     command = args.command or "serve"
 
     if command == "serve":
-        BROKER_PORT = args.port
+        MULLMUX_PORT = args.port
         ROUTER_PORT = args.router_port
         return serve()
     if command == "list":
