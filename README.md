@@ -232,6 +232,14 @@ python3 -m unittest discover -s tests -v
 | `tests/` | unit tests for registry parsing and client sync |
 | `CHANGELOG.md` | release history ([Keep a Changelog](https://keepachangelog.com/)) |
 
+## Contributing
+
+I do not accept or merge external pull requests; opened pull requests will be
+closed without merging, though they are welcome as an illustration of a change
+you would like to see. Bug reports and feedback are welcome as GitHub issues.
+Forks are welcome under the Apache License 2.0: you can use, modify and
+maintain your own copy.
+
 ## License
 
 Copyright 2026 tlindig
