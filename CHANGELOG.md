@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Unit tests for registry refresh, cache and lookup, backend switching,
+  `sync` branches including `--check`, and HTTP handler validation.
+
+### Changed
+
+- Tests split by domain under `tests/` with a shared `tests/support.py`
+  loader.
+
 ### Fixed
 
 - Test workflow pinned to `ubuntu-24.04`; `ubuntu-latest` now resolves to
