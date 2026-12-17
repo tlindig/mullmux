@@ -195,4 +195,6 @@ python3 -m unittest discover -s tests -v
 
 ## License
 
+Copyright 2026 tlindig
+
 Apache License 2.0, see [LICENSE](LICENSE).
