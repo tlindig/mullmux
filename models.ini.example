@@ -11,6 +11,10 @@ np = 1
 fit = off
 stop-timeout = 30
 
+# Effort levels the chat template accepts are mullmux metadata in a comment
+# inside a preset; llama.cpp ignores it and `mullmux sync` reads it:
+#   # mullmux: reasoning-efforts = low,medium,high
+
 # [example-model]
 # model = /absolute/path/to/model.gguf
 # c = 32768

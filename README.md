@@ -31,8 +31,11 @@ Clients like **VS Code**, **OpenCode** or scripts only ever talk to
 - **Unified OpenAI-compatible API:** one local endpoint on `127.0.0.1:8080`.
 - **Serialized backend switch:** exactly one backend holds GPU VRAM and RAM at
   a time; models are loaded and unloaded on demand.
-- **IDE and tool sync:** writes the VS Code model list and validates the
-  OpenCode model list (`mullmux.py sync`).
+- **IDE and tool sync:** writes the VS Code and OpenCode model lists
+  (`mullmux.py sync`) with generated names carrying parameters, quantization,
+  context, measured throughput, size and architecture.
+- **Built-in throughput benchmark:** `mullmux bench` measures decode speed
+  through the muxer and stores it for names and lists.
 - **Standard library only:** no `pip install` or virtual environment; the
   external backends (`llama`, Ollama, optionally `strata`) are still required.
 
@@ -107,15 +110,19 @@ Optional environment variables. The systemd unit reads
 
 ```bash
 mullmux serve              # run mullmux (default), ports 8080/8081
-mullmux list               # print the model registry
-mullmux sync               # write VS Code model list, check OpenCode
+mullmux list               # model registry: context, t/s, size, architecture
+mullmux sync               # write VS Code and OpenCode model lists
 mullmux sync --check       # check without writing
+mullmux bench [model ...]  # measure decode throughput (default: all models)
 mullmux status             # what each backend currently holds
+mullmux unload             # release GPU memory; the next request reloads
 mullmux --version          # print the version
 ```
 
 `python3 mullmux.py <command>` works the same way. `serve` also accepts
-`--port` and `--router-port`.
+`--port` and `--router-port`. `list` and `status` label the llama.cpp backend
+`llama`; internally the backend id and the `--router-port` option keep the name
+`router` for the llama.cpp router process.
 
 ## Model sources
 
@@ -128,12 +135,66 @@ list:
   8090 (id, context, vision), or the running server's `/health` when no profile
   matches. The model stays listed while the server is stopped.
 
-`sync` writes `~/.config/Code/User/chatLanguageModels.json` (with a backup) and
-checks `~/.config/opencode/opencode.jsonc`. On a mismatch it prints the missing
-`models` block for OpenCode. Both clients show the models under provider
-`mullmux`; each model name ends with the backend in parentheses: `(llama.cpp)`,
-`(Ollama)` or `(Strata)`. Run `sync` after every preset change and every
-`ollama pull`.
+`sync` writes `~/.config/Code/User/chatLanguageModels.json` and
+`~/.config/opencode/opencode.jsonc`, each with a backup when the list changes;
+`sync --check` only compares. Both clients show the models under provider
+`mullmux`. Each model name is generated from the registry metadata:
+
+```text
+<Base>:<Params> <Quant> <t/s> <Size> <Arch> (<backend>)
+Gemma-4:12B Q4_K_M 81t/s 8.0GB Dense (ollama)
+```
+
+The `t/s` token appears once `mullmux bench` has measured the model; the
+backend suffix is `(llama)`, `(ollama)` or `(strata)`, replacing the earlier
+`(llama.cpp)`, `(Ollama)` and `(Strata)`. Context and capabilities are not
+part of the name: OpenCode shows them in its model popup, and VS Code gets
+`maxInputTokens`/`maxOutputTokens` and the capability fields from `sync`.
+For Ollama, `limit`/`maxInputTokens` still use the effective
+`serving_context_length` reported by the daemon, not the model maximum.
+
+Size in GB (decimal) sums the files the backend actually loads: for llama.cpp
+the preset paths (`model` including shards, `mmproj`, `model-draft`), for Ollama
+the `/api/tags` size, and for Strata the launch profile files (pack, model
+shards, projector and MTP directory). Architecture is `MoE` when the GGUF or
+Ollama metadata lists experts, otherwise `Dense`; Strata uses its expert flags.
+For VS Code `sync` sets `toolCalling`, `vision`, `thinking`, `maxInputTokens`,
+`maxOutputTokens` and, when the preset declares them, `supportsReasoningEffort`
+and `defaultReasoningEffort`. For OpenCode it writes `capabilities` (`tools`,
+`input`, `reasoning`) and `limit` per model and keeps fields it does not manage,
+such as `compatibility.reasoningField`. OpenCode is written as JSON, so comments
+in `opencode.jsonc` are not preserved. Run `sync` after every preset change,
+every `ollama pull` and every `bench` run.
+
+## Benchmark
+
+`mullmux bench [model ...]` loads each model through the muxer (default: all
+models) and measures decode throughput with the same prompt, three runs and the
+median:
+
+- llama.cpp: `timings.predicted_per_second` from the router response.
+- Ollama: `eval_count / eval_duration` from its native `/api/generate`.
+- Strata: wall clock around the response divided by `usage.completion_tokens`;
+  Strata reports no engine timing, so prefill and HTTP overhead remain in the
+  value and it reads slightly lower than the pure decode rate.
+
+The result is stored as an integer per model ID in
+`~/.config/mullmux/measurements.json`; `mullmux list` and `mullmux sync` read
+that file. Measuring loads the models one after another, so a full run takes
+several minutes.
+
+llama.cpp rejects unknown keys in a preset, so mullmux metadata lives in a
+comment inside the preset:
+
+```ini
+# mullmux: reasoning-efforts = low,medium,high
+```
+
+The list holds the effort levels the model's chat template accepts; it becomes
+VS Code `supportsReasoningEffort` and OpenCode `capabilities.reasoning.effort`.
+`reasoning-effort` stays the llama.cpp default and becomes
+`defaultReasoningEffort` when it is in the list. See
+[`models.ini.example`](models.ini.example).
 
 ## Switching
 

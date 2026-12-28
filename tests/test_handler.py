@@ -29,7 +29,7 @@ class FakeSwitcher:
     def __init__(self):
         self.targets = []
 
-    def use(self, target):
+    def use(self, target, model_id=None):
         self.targets.append(target)
         return contextlib.nullcontext()
 
@@ -155,7 +155,7 @@ class HandlerTest(unittest.TestCase):
                     "port": mullmux.MULLMUX_PORT,
                     "router_port": mullmux.ROUTER_PORT,
                 },
-                "router": {"running": True, "loaded": ["inkling-2-mini"]},
+                "llama": {"running": True, "loaded": ["inkling-2-mini"]},
                 "ollama": [{"name": "gemma4:12b", "size": 7}],
                 "strata": {
                     "running": True,

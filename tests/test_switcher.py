@@ -31,7 +31,11 @@ class BackendSwitcherTest(unittest.TestCase):
             "strata_load",
         ):
             patcher = mock.patch.object(
-                mullmux, name, lambda name=name: self.calls.append(name)
+                mullmux,
+                name,
+                lambda *args, name=name: self.calls.append(
+                    (name,) + args if args else name
+                ),
             )
             patcher.start()
             self.addCleanup(patcher.stop)
@@ -89,6 +93,28 @@ class BackendSwitcherTest(unittest.TestCase):
         self.calls.clear()
         self.strata_state.return_value = {"status": "ok", "loaded": True}
         with self.switcher.use("strata"):
+            pass
+        self.assertEqual(self.calls, [])
+
+    def test_strata_model_switch_uses_model_id(self):
+        self.strata_state.return_value = {
+            "status": "ok",
+            "loaded": True,
+            "model": "alpha",
+        }
+        with self.switcher.use("strata", "beta"):
+            self.assertEqual(self.switcher.current, "strata")
+        self.assertEqual(
+            self.calls,
+            ["unload_ollama", "router.stop", ("strata_start", "beta"), "strata_load"],
+        )
+        self.calls.clear()
+        self.strata_state.return_value = {
+            "status": "ok",
+            "loaded": True,
+            "model": "beta",
+        }
+        with self.switcher.use("strata", "beta"):
             pass
         self.assertEqual(self.calls, [])
 
