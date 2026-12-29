@@ -1440,7 +1440,7 @@ def print_list():
     if not models:
         print("Keine Modelle gefunden.")
         return
-    header = ("ID", "Backend", "Kontext", "t/s", "Größe", "Aufbau", "Vision", "Tools", "Thinking")
+    header = ("ID", "Backend", "Context", "t/s", "Size", "Arch", "Vision", "Tools", "Thinking")
     rows = [
         (
             model.id,

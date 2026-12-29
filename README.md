@@ -90,6 +90,40 @@ boot). Check it with:
 systemctl --user status mullmux
 ```
 
+## Quick start
+
+With a llama.cpp preset in `~/.config/llama.cpp/models.ini` (see
+[`models.ini.example`](models.ini.example)):
+
+```bash
+./install.sh            # install the service and start mullmux
+mullmux list            # see every model from every backend in one table
+mullmux sync            # write the VS Code and OpenCode model lists
+```
+
+Then pick any model in VS Code or OpenCode, or call the OpenAI-compatible
+endpoint directly — the model ID selects the backend, and mullmux loads and
+unloads models as needed:
+
+```bash
+curl -s http://127.0.0.1:8080/v1/chat/completions \
+  -H 'Content-Type: application/json' \
+  -d '{"model": "<model-id>", "messages": [{"role": "user", "content": "Hello"}]}'
+```
+
+Example `mullmux list` output (example values):
+
+```text
+ID              Backend  Context  t/s  Size    Arch   Vision  Tools  Thinking
+--------------  -------  -------  ---  ------  -----  ------  -----  --------
+demo-12b-q4     llama    98304    80   8.0GB   Dense  ja      ja     ja
+demo-27b        ollama   98304    39   18.0GB  MoE    ja      ja     ja
+demo-35b-xl     strata   98304    90   38.3GB  MoE    ja      ja     ja
+```
+
+`t/s` appears after `mullmux bench`; run `mullmux sync` afterwards so the
+model lists carry the measured value.
+
 ## Configuration
 
 Optional environment variables. The systemd unit reads

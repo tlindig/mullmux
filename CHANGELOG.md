@@ -13,7 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   decode throughput with a fixed prompt (three runs, median), storing integers
   in `~/.config/mullmux/measurements.json`: llama.cpp and Ollama use server
   timings, Strata uses wall clock and `usage.completion_tokens`.
-- `mullmux list` shows `t/s`, `Größe` (GB) and `Aufbau` (MoE/Dense) per model.
+- `mullmux list` shows `t/s`, `Size` (GB) and `Arch` (MoE/Dense) per model.
 - `mullmux unload` releases GPU memory without stopping the service: it
   unloads a loaded Strata model and all Ollama models and stops the router,
   which the next request starts again.
@@ -40,6 +40,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `mullmux list` and `mullmux status` label the llama.cpp backend `llama`
   instead of the internal id `router`; internal backend ids and
   `--router-port` are unchanged.
+- `mullmux list` column headers are English (`Context`, `Size`, `Arch`)
+  instead of the mixed German/English labels.
 - `mullmux sync --check` compares both clients and prints counts instead of a
   suggested OpenCode block.
 - Tests split by domain under `tests/` with a shared `tests/support.py`
